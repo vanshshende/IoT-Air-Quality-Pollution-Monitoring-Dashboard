@@ -202,4 +202,4 @@ After running `python main.py`, open `outputs/dashboard.png`:
 
 ---
 
-*Built with ❤️ for IoT learning — suitable for placement portfolios, LinkedIn posts, and course submissions.*
+*Built with ❤️ for IoT learning 
