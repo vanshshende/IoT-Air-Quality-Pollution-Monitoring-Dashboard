@@ -1,0 +1,11 @@
+# Python dependencies for IoT Air Quality & Pollution Monitoring Dashboard
+# Install with:  pip install -r requirements.txt
+
+matplotlib>=3.7.0
+numpy>=1.24.0
+
+# Optional — needed only if you extend the project with these features:
+# pandas>=2.0.0          # CSV analysis / dataframe operations
+# paho-mqtt>=1.6.1       # Real MQTT publishing from Python
+# requests>=2.31.0       # ThingSpeak HTTP API integration
+# python-dotenv>=1.0.0   # Load .env secrets safely

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "mqtt_in",
+    "type": "mqtt in",
+    "name": "Air Quality MQTT Input",
+    "topic": "airquality/node1/data",
+    "broker": "hivemq_broker",
+    "x": 100,
+    "y": 100
+  },
+  {
+    "id": "json_parse",
+    "type": "json",
+    "name": "Parse JSON",
+    "x": 320,
+    "y": 100
+  },
+  {
+    "id": "aqi_function",
+    "type": "function",
+    "name": "Extract & Route Fields",
+    "func": "// Extract values from parsed JSON\nvar pm25 = msg.payload.pm25 || 0;\nvar pm10 = msg.payload.pm10 || 0;\nvar gas  = msg.payload.gas  || 0;\nvar temp = msg.payload.temp || 0;\nvar hum  = msg.payload.hum  || 0;\nvar cat  = msg.payload.category || 'Unknown';\n\n// AQI colour coding\nvar colour = 'green';\nif (cat === 'Moderate')   colour = 'yellow';\nif (cat === 'Poor')       colour = 'red';\nif (cat === 'Hazardous')  colour = 'black';\n\nmsg.pm25 = pm25;\nmsg.pm10 = pm10;\nmsg.gas  = gas;\nmsg.temp = temp;\nmsg.hum  = hum;\nmsg.category = cat;\nmsg.colour   = colour;\n\n// Alert check\nif (pm25 > 55.5 || gas > 280) {\n    node.send([msg, {payload: '⚠️ ALERT: Air Quality Hazardous — PM2.5=' + pm25 + ' Gas=' + gas}]);\n} else {\n    node.send([msg, null]);\n}\nreturn null;",
+    "outputs": 2,
+    "x": 540,
+    "y": 100
+  },
+  {
+    "id": "gauge_pm25",
+    "type": "ui_gauge",
+    "name": "PM2.5 Gauge",
+    "label": "PM2.5 (µg/m³)",
+    "min": 0,
+    "max": 200,
+    "colours": ["#00e400","#ffff00","#ff0000"],
+    "x": 760,
+    "y": 60
+  },
+  {
+    "id": "gauge_gas",
+    "type": "ui_gauge",
+    "name": "Gas Index Gauge",
+    "label": "Gas Index",
+    "min": 0,
+    "max": 500,
+    "x": 760,
+    "y": 120
+  },
+  {
+    "id": "chart_pm",
+    "type": "ui_chart",
+    "name": "PM2.5/PM10 Chart",
+    "label": "Particulate Matter",
+    "chartType": "line",
+    "x": 760,
+    "y": 180
+  },
+  {
+    "id": "text_category",
+    "type": "ui_text",
+    "name": "Air Quality Category",
+    "label": "Status",
+    "x": 760,
+    "y": 240
+  },
+  {
+    "id": "alert_notification",
+    "type": "ui_notification",
+    "name": "Alert Popup",
+    "position": "top right",
+    "x": 760,
+    "y": 300
+  },
+  {
+    "id": "hivemq_broker",
+    "type": "mqtt-broker",
+    "name": "HiveMQ Public",
+    "broker": "broker.hivemq.com",
+    "port": "1883"
+  }
+]

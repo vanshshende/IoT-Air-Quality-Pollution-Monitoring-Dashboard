@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Air Quality Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0c29;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      color: #eee;
+      min-height: 100vh;
+    }
+    header {
+      text-align: center;
+      padding: 24px 0 10px;
+    }
+    header h1 { font-size: 1.8rem; letter-spacing: 2px; color: #4ecdc4; }
+    header p  { font-size: 0.9rem; color: #aaa; margin-top: 4px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      padding: 20px 30px;
+    }
+    .card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    .card .label { font-size: 0.78rem; color: #aaa; text-transform: uppercase; letter-spacing: 1px; }
+    .card .value { font-size: 2.2rem; font-weight: bold; margin: 8px 0 4px; }
+    .card .unit  { font-size: 0.8rem; color: #888; }
+    .card.good      .value { color: #00e400; }
+    .card.moderate  .value { color: #ffff00; }
+    .card.poor      .value { color: #ff7e00; }
+    .card.hazardous .value { color: #ff4757; }
+    .card.neutral   .value { color: #4ecdc4; }
+    .status-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      border-radius: 20px;
+      font-weight: bold;
+      font-size: 1rem;
+      margin-top: 8px;
+    }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 30px 30px; }
+    .chart-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .chart-card h3 { margin-bottom: 12px; font-size: 0.9rem; color: #4ecdc4; }
+    .alert-box {
+      margin: 0 30px 20px;
+      padding: 14px 20px;
+      border-radius: 10px;
+      background: rgba(255,71,87,0.15);
+      border: 1px solid #ff4757;
+      display: none;
+      color: #ff6b81;
+      font-weight: bold;
+    }
+    @media (max-width: 700px) {
+      .charts { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🌿 IoT Air Quality & Pollution Monitor</h1>
+    <p id="last-update">Last update: —</p>
+  </header>
+
+  <div id="alert-box" class="alert-box">⚠️ <span id="alert-msg"></span></div>
+
+  <div class="grid">
+    <div class="card neutral">
+      <div class="label">AQI</div>
+      <div class="value" id="aqi-val">—</div>
+      <div id="aqi-badge" class="status-badge">—</div>
+    </div>
+    <div class="card neutral">
+      <div class="label">PM2.5</div>
+      <div class="value" id="pm25-val">—</div>
+      <div class="unit">µg/m³</div>
+    </div>
+    <div class="card neutral">
+      <div class="label">PM10</div>
+      <div class="value" id="pm10-val">—</div>
+      <div class="unit">µg/m³</div>
+    </div>
+    <div class="card neutral">
+      <div class="label">Gas Index</div>
+      <div class="value" id="gas-val">—</div>
+      <div class="unit">analog (0–500)</div>
+    </div>
+    <div class="card neutral">
+      <div class="label">Temperature</div>
+      <div class="value" id="temp-val">—</div>
+      <div class="unit">°C</div>
+    </div>
+    <div class="card neutral">
+      <div class="label">Humidity</div>
+      <div class="value" id="hum-val">—</div>
+      <div class="unit">%</div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="chart-card">
+      <h3>📈 AQI History</h3>
+      <canvas id="aqiChart" height="200"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>🌫 PM2.5 & PM10 History</h3>
+      <canvas id="pmChart" height="200"></canvas>
+    </div>
+  </div>
+
+  <script>
+    // ── Simulate live data (replace with real MQTT/WebSocket in production) ──
+    const SCENARIOS = [
+      { pm25: 8,   pm10: 15,  gas: 80,  temp: 24, hum: 50, cat: "Good"      },
+      { pm25: 20,  pm10: 35,  gas: 140, temp: 30, hum: 62, cat: "Moderate"  },
+      { pm25: 50,  pm10: 100, gas: 230, temp: 36, hum: 72, cat: "Poor"      },
+      { pm25: 120, pm10: 210, gas: 340, temp: 40, hum: 85, cat: "Hazardous" },
+    ];
+
+    const AQI_COLORS = {
+      Good:      { bg: "#00e400", badge: "#004d00" },
+      Moderate:  { bg: "#ffff00", badge: "#4d4d00" },
+      Poor:      { bg: "#ff7e00", badge: "#4d2500" },
+      Hazardous: { bg: "#ff4757", badge: "#4d0007" },
+    };
+
+    function calcAQI(pm25) {
+      const bp = [
+        [0,12,0,50],[12.1,35.4,51,100],[35.5,55.4,101,150],
+        [55.5,150.4,151,200],[150.5,250.4,201,300],[250.5,500,301,500]
+      ];
+      for (const [clo,chi,ilo,ihi] of bp) {
+        if (pm25 >= clo && pm25 <= chi)
+          return Math.round(((ihi-ilo)/(chi-clo))*(pm25-clo)+ilo);
+      }
+      return 500;
+    }
+
+    // Chart setup
+    const aqiCtx = document.getElementById("aqiChart").getContext("2d");
+    const pmCtx  = document.getElementById("pmChart").getContext("2d");
+    const labels = [];
+
+    const aqiChart = new Chart(aqiCtx, {
+      type: "line",
+      data: { labels, datasets: [{ label: "AQI", data: [], borderColor: "#4ecdc4", backgroundColor: "rgba(78,205,196,0.15)", fill: true, tension: 0.4 }] },
+      options: { animation: false, plugins: { legend: { labels: { color: "#eee" } } }, scales: { x: { ticks: { color: "#aaa" } }, y: { ticks: { color: "#aaa" }, min: 0, max: 500 } } }
+    });
+
+    const pmChart = new Chart(pmCtx, {
+      type: "line",
+      data: { labels, datasets: [
+        { label: "PM2.5", data: [], borderColor: "#ff6b6b", backgroundColor: "rgba(255,107,107,0.1)", fill: true, tension: 0.4 },
+        { label: "PM10",  data: [], borderColor: "#ffa62b", backgroundColor: "rgba(255,166,43,0.1)",  fill: true, tension: 0.4 }
+      ]},
+      options: { animation: false, plugins: { legend: { labels: { color: "#eee" } } }, scales: { x: { ticks: { color: "#aaa" } }, y: { ticks: { color: "#aaa" } } } }
+    });
+
+    let cycle = 0;
+    function tick() {
+      const s   = SCENARIOS[cycle % SCENARIOS.length];
+      const aqi = calcAQI(s.pm25);
+      const now = new Date().toLocaleTimeString();
+      const col = AQI_COLORS[s.cat] || AQI_COLORS.Good;
+
+      document.getElementById("aqi-val").textContent  = aqi;
+      document.getElementById("pm25-val").textContent = s.pm25;
+      document.getElementById("pm10-val").textContent = s.pm10;
+      document.getElementById("gas-val").textContent  = s.gas;
+      document.getElementById("temp-val").textContent = s.temp;
+      document.getElementById("hum-val").textContent  = s.hum;
+      document.getElementById("last-update").textContent = "Last update: " + now;
+
+      const badge = document.getElementById("aqi-badge");
+      badge.textContent = s.cat;
+      badge.style.background = col.bg;
+      badge.style.color = col.badge;
+
+      // Alert
+      const alertBox = document.getElementById("alert-box");
+      if (s.cat === "Poor" || s.cat === "Hazardous") {
+        alertBox.style.display = "block";
+        document.getElementById("alert-msg").textContent =
+          `Air quality is ${s.cat}! PM2.5=${s.pm25} µg/m³, Gas=${s.gas}`;
+      } else {
+        alertBox.style.display = "none";
+      }
+
+      // Charts (rolling 20 points)
+      labels.push(now);
+      aqiChart.data.datasets[0].data.push(aqi);
+      pmChart.data.datasets[0].data.push(s.pm25);
+      pmChart.data.datasets[1].data.push(s.pm10);
+      if (labels.length > 20) {
+        labels.shift();
+        aqiChart.data.datasets[0].data.shift();
+        pmChart.data.datasets[0].data.shift();
+        pmChart.data.datasets[1].data.shift();
+      }
+      aqiChart.update();
+      pmChart.update();
+      cycle++;
+    }
+
+    tick();
+    setInterval(tick, 3000);
+  </script>
+</body>
+</html>
